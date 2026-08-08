@@ -1,112 +1,191 @@
-# Design Specification: Database Setup (Step 1)
+## 1. Overview
 
-## 1. Document Metadata
-- **Project Name:** Spendly (Expense Tracker)
-- **Phase:** Step 1 - Database Layer Implementation
-- **Dependencies:** None (Baseline implementation)
-- **Target Database:** SQLite3
-- **Primary Configuration File:** `database/db.py`
-- **Application Entry Point:** `app.py`
+Replace the stub in `database/db.py` with a working SQLite implementation.
+
+This step establishes the **data layer foundation** for the Spendly application.
+
+All future features (authentication, profile, expense tracking) depend on this being correctly implemented.
 
 ---
 
-## 2. Architectural Properties & Constraints
+## 2. Depends on
 
-| Property | Value / Standard | Description |
-| :--- | :--- | :--- |
-| **ORM Prohibition** | `Strictly Standard SQLite3` | No SQLAlchemy or other Object-Relational Mappers. |
-| **SQL Formatting** | `Parameterized Queries Only` | Zero string formatting/interpolation (`%s`, f-strings) in queries. |
-| **Foreign Keys** | `PRAGMA foreign_keys = ON` | Must be explicitly executed on every new connection. |
-| **Row Factory** | `sqlite3.Row` | Configure dictionary-like column access. |
-| **Currency Storage** | `REAL (float)` | Store monetary values as standard floats, never integers. |
-| **Date Format** | `YYYY-MM-DD` | Strings matching this strict format for all transaction dates. |
-| **Password Security** | `generate_password_hash` | Password hashing from `werkzeug.security`. |
-| **Idempotency** | `Safe to run repeatedly` | Initializing and seeding must handle pre-existing states gracefully. |
+Nothing — this is the first step.
 
 ---
 
-## 3. Database Schema Definitions
+## 3. Routes
 
-### A. Table: `users`
-- **Description:** Stores registered system users and their login credentials.
-- **Columns & Constraints:**
-  - `id`: `INTEGER` | `PRIMARY KEY AUTOINCREMENT`
-  - `name`: `TEXT` | `NOT NULL`
-  - `email`: `TEXT` | `UNIQUE` | `NOT NULL`
-  - `password_hash`: `TEXT` | `NOT NULL`
-  - `created_at`: `TEXT` | `DEFAULT (datetime('now'))`
-
-### B. Table: `expenses`
-- **Description:** Tracks transactions registered under a specific user profile.
-- **Columns & Constraints:**
-  - `id`: `INTEGER` | `PRIMARY KEY AUTOINCREMENT`
-  - `user_id`: `INTEGER` | `FOREIGN KEY -> users.id` | `NOT NULL`
-  - `amount`: `REAL` | `NOT NULL`
-  - `category`: `TEXT` | `NOT NULL` (Restricted list)
-  - `date`: `TEXT` | `NOT NULL` (Format: `YYYY-MM-DD`)
-  - `description`: `TEXT` | `NULLABLE`
-  - `created_at`: `TEXT` | `DEFAULT (datetime('now'))`
+- No new routes
+- Existing placeholder routes in `app.py` remain unchanged
 
 ---
 
-## 4. Allowed Expense Categories
-All inputs to the `category` column in the `expenses` table must strictly map to one of these values:
-1. `Food`
-2. `Transport`
-3. `Bills`
-4. `Health`
-5. `Entertainment`
-6. `Shopping`
-7. `Other`
+## 4. Database Schema
 
 ---
 
-## 5. Interface Specifications (`database/db.py`)
+### A. users
 
-### 1. `get_db()`
-- **Objective:** Open and configure a standard database connection.
-- **Properties:**
-  - Target: `spendly.db` or `expense_tracker.db` in project root.
-  - Setup `conn.row_factory = sqlite3.Row`.
-  - Execute `PRAGMA foreign_keys = ON`.
-- **Returns:** Active, configured sqlite3 database connection.
-
-### 2. `init_db()`
-- **Objective:** Create necessary tables and prepare database schema.
-- **Behavior:** Executes `CREATE TABLE IF NOT EXISTS` for `users` and `expenses`.
-- **Properties:** Must be idempotent; safe to call on pre-existing databases without affecting state.
-
-### 3. `seed_db()`
-- **Objective:** Provide mock data for development.
-- **Guards:** Checks if `users` table contains records. If records exist, return early to prevent duplicates.
-- **Seed Record - User:**
-  - Name: `Demo User`
-  - Email: `demo@spendly.com`
-  - Password: `demo123` (hashed)
-- **Seed Record - Expenses:**
-  - Inserts 8 sample expenses linked to the Demo User.
-  - Must cover all 7 defined categories (at least one transaction per category).
-  - Dates must be spread across the current month, following `YYYY-MM-DD`.
+| Column | Type | Constraints |
+| --- | --- | --- |
+| id | INTEGER | Primary key, autoincrement |
+| name | TEXT | Not null |
+| email | TEXT | Unique, not null |
+| password_hash | TEXT | Not null |
+| created_at | TEXT | Default datetime('now') |
 
 ---
 
-## 6. Integration Properties (`app.py`)
+### B. expenses
 
-- **Requirements:**
-  1. Import `get_db`, `init_db`, `seed_db` from `database.db`.
-  2. Inside `app.app_context()` block at startup:
-     - Invoke `init_db()`
-     - Invoke `seed_db()`
-- **Objective:** Ensure database existence, complete schema, and seed availability on startup prior to serving requests.
+| Column | Type | Constraints |
+| --- | --- | --- |
+| id | INTEGER | Primary key, autoincrement |
+| user_id | INTEGER | Foreign key → users.id, not null |
+| amount | REAL | Not null |
+| category | TEXT | Not null |
+| date | TEXT | Not null (YYYY-MM-DD format) |
+| description | TEXT | Nullable |
+| created_at | TEXT | Default datetime('now') |
 
 ---
 
-## 7. Definition of Done (Validation Checklist)
-- [ ] Database file is created on app startup.
-- [ ] Both tables exist with correct schema and constraints.
-- [ ] Demo user exists with hashed password.
-- [ ] 8 sample expenses exist across all categories.
-- [ ] No duplicate seed data is generated on repeated runs.
-- [ ] Application starts without errors.
-- [ ] Foreign key enforcement works.
-- [ ] All queries use parameterized SQL.
+## 5. Functions to Implement (`database/db.py`)
+
+---
+
+### A. `get_db()`
+
+- Opens connection to `spendly.db` (or `expense_tracker.db`) in project root
+- Sets:
+    - `row_factory = sqlite3.Row`
+    - `PRAGMA foreign_keys = ON`
+- Returns the connection
+
+---
+
+### B. `init_db()`
+
+- Creates both tables using `CREATE TABLE IF NOT EXISTS`
+- Safe to call multiple times
+- Ensures schema is ready before app usage
+
+---
+
+### C. `seed_db()`
+
+- Checks if `users` table already contains data
+    - If yes → return early (no duplication)
+- Inserts one demo user:
+    - name: Demo User
+    - email: [demo@spendly.com](mailto:demo@spendly.com)
+    - password: demo123 (hashed using `werkzeug`)
+- Inserts **8 sample expenses**:
+    - All linked to demo user
+    - Cover multiple categories
+    - Dates spread across current month
+    - At least one expense per category
+
+---
+
+## 6. Changes to `app.py`
+
+- Import:
+    - `get_db`
+    - `init_db`
+    - `seed_db`
+- Call `init_db()` and `seed_db()` inside `app.app_context()` on startup
+- Ensure DB is ready before routes are used
+
+---
+
+## 7. Files to Change
+
+- `database/db.py` → implement all functions
+- `app.py` → add imports and startup calls
+
+---
+
+## 8. Files to Create
+
+- None
+
+---
+
+## 9. Dependencies
+
+- No new pip packages
+- Use:
+    - `sqlite3` (standard library)
+    - `werkzeug.security` (already installed)
+
+---
+
+## 10. Categories (Fixed List)
+
+Use exactly these values:
+
+- Food
+- Transport
+- Bills
+- Health
+- Entertainment
+- Shopping
+- Other
+
+---
+
+## 11. Rules for Implementation
+
+- No ORMs (no SQLAlchemy)
+- Use **parameterized queries only**
+- Never use string formatting in SQL
+- Enable `PRAGMA foreign_keys = ON` on every connection
+- Store `amount` as REAL (float), not INTEGER
+- Hash passwords using:
+    
+    ```
+    fromwerkzeug.securityimportgenerate_password_hash
+    ```
+    
+- `seed_db()` must prevent duplicate inserts
+- Dates must follow **YYYY-MM-DD format consistently**
+
+---
+
+## 12. Expected Behavior
+
+- `get_db()` returns a working connection with:
+    - dictionary-like row access
+    - foreign key enforcement enabled
+- `init_db()`:
+    - creates tables safely
+    - does not fail on repeated runs
+- `seed_db()`:
+    - inserts demo data only once
+    - does not duplicate records on multiple runs
+- Database enforces:
+    - unique email constraint
+    - valid foreign key relationships
+
+---
+
+## 13. Error Handling Expectations
+
+- Inserting duplicate email → should fail (UNIQUE constraint)
+- Inserting expense with invalid `user_id` → should fail (foreign key constraint)
+- Invalid queries → should raise clear errors for debugging
+
+---
+
+## 14. Definition of Done
+
+- [ ]  Database file is created on app startup
+- [ ]  Both tables exist with correct schema and constraints
+- [ ]  Demo user exists with hashed password
+- [ ]  8 sample expenses exist across categories
+- [ ]  No duplicate seed data on repeated runs
+- [ ]  App starts without errors
+- [ ]  Foreign key enforcement works
+- [ ]  All queries use parameterized SQL
